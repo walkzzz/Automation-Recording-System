@@ -172,6 +172,10 @@ logs/
 temp/
 .automation_recording_system/
 
+# Virtual environments
+autokmr_env/
+kmr_env/
+
 # OS specific
 .DS_Store
 .DS_Store?
