@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+自动生成的自动化脚本
+生成时间: {{ generation_time }}
+录制会话: {{ session_name }}
+录制时长: {{ duration }}秒
+操作数量: {{ action_count }}个
+"""
+
+import pyautogui
+import time
+import sys
+import logging
+
+# 设置日志
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+# 配置pyautogui
+pyautogui.PAUSE = {{ default_pause }}  # 操作间隔时间
+pyautogui.FAILSAFE = True  # 启用故障安全机制
+
+
+def setup_environment():
+    """设置运行环境"""
+    try:
+        # 获取屏幕尺寸
+        screen_width, screen_height = pyautogui.size()
+        logger.info(f"屏幕尺寸: {screen_width}x{screen_height}")
+        
+        # 检查pyautogui版本
+        logger.info(f"PyAutoGUI版本: {pyautogui.__version__}")
+        
+        return True
+    except Exception as e:
+        logger.error(f"环境设置失败: {e}")
+        return False
+
+
+def wait_for_user_input(message="按回车键继续..."):
+    """等待用户输入"""
+    input(message)
+
+
+def safe_click(x, y, button='left', clicks=1, interval=0.0):
+    """安全点击函数"""
+    try:
+        # 检查坐标是否在屏幕范围内
+        screen_width, screen_height = pyautogui.size()
+        if 0 <= x <= screen_width and 0 <= y <= screen_height:
+            pyautogui.click(x, y, button=button, clicks=clicks, interval=interval)
+            logger.info(f"点击坐标: ({x}, {y})")
+            return True
+        else:
+            logger.warning(f"坐标({x}, {y})超出屏幕范围")
+            return False
+    except Exception as e:
+        logger.error(f"点击失败: {e}")
+        return False
+
+
+def safe_key_press(key):
+    """安全按键函数"""
+    try:
+        pyautogui.press(key)
+        logger.info(f"按键: {key}")
+        return True
+    except Exception as e:
+        logger.error(f"按键失败: {e}")
+        return False
+
+
+def safe_type_text(text):
+    """安全输入文本函数"""
+    try:
+        pyautogui.write(text)
+        logger.info(f"输入文本: {text}")
+        return True
+    except Exception as e:
+        logger.error(f"输入文本失败: {e}")
+        return False
+
+
+def safe_scroll(x, y, scrolls):
+    """安全滚动函数"""
+    try:
+        pyautogui.scroll(scrolls, x=x, y=y)
+        logger.info(f"滚动: {scrolls} at ({x}, {y})")
+        return True
+    except Exception as e:
+        logger.error(f"滚动失败: {e}")
+        return False
+
+
+def main():
+    """主执行函数"""
+    logger.info("开始执行自动化脚本")
+    
+    # 设置运行环境
+    if not setup_environment():
+        logger.error("环境设置失败，脚本退出")
+        return 1
+    
+    # 提示用户准备
+    print("自动化脚本即将开始执行...")
+    print("请确保目标应用程序已打开并处于正确状态")
+    print("按Ctrl+C可随时停止脚本执行")
+    wait_for_user_input()
+    
+    try:
+        # 等待用户准备
+        time.sleep(2)
+        
+        logger.info("开始执行录制的操作序列")
+        
+        # 执行录制的操作
+{% for action in actions %}
+        # 操作 {{ loop.index }}: {{ action.action_type.value }} (时间戳: {{ "%.3f"|format(action.timestamp) }}s)
+{% if action.action_type.value == 'mouse_click' %}
+        time.sleep({{ "%.3f"|format(action.timestamp - (previous_timestamp if previous_timestamp else 0)) }})
+        safe_click({{ action.x_coordinate }}, {{ action.y_coordinate }}{% if action.button %}, button='{{ action.button.value }}'{% endif %})
+{% elif action.action_type.value == 'key_press' %}
+        time.sleep({{ "%.3f"|format(action.timestamp - (previous_timestamp if previous_timestamp else 0)) }})
+{% if action.key_char and action.key_char.isprintable() and action.key_char not in [' ', '\t', '\n', '\r'] %}
+        safe_type_text('{{ action.key_char }}')
+{% else %}
+        safe_key_press('{{ action.key_code }}')
+{% endif %}
+{% elif action.action_type.value == 'scroll' %}
+        time.sleep({{ "%.3f"|format(action.timestamp - (previous_timestamp if previous_timestamp else 0)) }})
+        safe_scroll({{ action.x_coordinate }}, {{ action.y_coordinate }}, {{ action.metadata.dy if action.metadata and action.metadata.dy else 1 }})
+{% endif %}
+{% set previous_timestamp = action.timestamp %}
+{% endfor %}
+        
+        logger.info("所有操作执行完成")
+        print("脚本执行完成！")
+        
+        return 0
+        
+    except KeyboardInterrupt:
+        logger.info("用户中断脚本执行")
+        print("\n脚本执行已被用户中断")
+        return 130
+    
+    except Exception as e:
+        logger.error(f"脚本执行过程中发生错误: {e}")
+        print(f"脚本执行失败: {e}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
