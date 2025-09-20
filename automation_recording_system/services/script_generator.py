@@ -48,6 +48,8 @@ class ScriptGenerator(LoggerMixin):
             # 添加自定义过滤器
             self.template_env.filters['format_timestamp'] = self._format_timestamp
             self.template_env.filters['escape_string'] = self._escape_string
+            self.template_env.filters['get_action_description'] = self._get_action_description
+            self.template_env.filters['get_readable_key'] = self._get_readable_key
             
             self.logger.debug(f"模板环境设置完成，模板目录: {template_dir}")
             
@@ -262,6 +264,8 @@ class ScriptGenerator(LoggerMixin):
     def _load_template(self, template_name: str) -> Template:
         """加载模板"""
         try:
+            if self.template_env is None:
+                raise ScriptGenerationError("模板环境未初始化")
             template = self.template_env.get_template(template_name)
             return template
         except Exception as e:
@@ -278,6 +282,123 @@ class ScriptGenerator(LoggerMixin):
             return ""
         return text.replace("\\", "\\\\").replace("'", "\\'")
     
+    def _get_action_description(self, action: RecordedAction) -> str:
+        """生成操作的中文描述"""
+        try:
+            if action.action_type == ActionType.MOUSE_CLICK:
+                button_name = {
+                    'left': '左键',
+                    'right': '右键', 
+                    'middle': '中键'
+                }.get(action.button.value if action.button else 'left', '左键')
+                return f"在坐标({action.x_coordinate}, {action.y_coordinate})处点击鼠标{button_name}"
+                
+            elif action.action_type == ActionType.KEY_PRESS:
+                if action.key_char and action.key_char.isprintable() and len(action.key_char) == 1:
+                    return f"输入字符: '{action.key_char}'"
+                else:
+                    key_name = self._get_readable_key(action.key_code or '')
+                    return f"按下按键: {key_name}"
+                    
+            elif action.action_type == ActionType.KEY_RELEASE:
+                key_name = self._get_readable_key(action.key_code or '')
+                return f"释放按键: {key_name}"
+                
+            elif action.action_type == ActionType.SCROLL:
+                dy = action.metadata.get('dy', 0) if action.metadata else 0
+                direction = '向上' if dy > 0 else '向下'
+                return f"在坐标({action.x_coordinate}, {action.y_coordinate})处{direction}滚动鼠标滚轮"
+                
+            else:
+                return f"未知操作类型: {action.action_type.value}"
+                
+        except Exception as e:
+            return f"操作描述生成失败: {e}"
+    
+    def _get_readable_key(self, key_code: str) -> str:
+        """获取按键的中文名称"""
+        key_mapping = {
+            # 特殊按键
+            'Key.space': '空格键',
+            'Key.enter': '回车键',
+            'Key.tab': 'Tab键',
+            'Key.backspace': '退格键',
+            'Key.delete': '删除键',
+            'Key.esc': 'Esc键',
+            'Key.escape': 'Esc键',
+            
+            # 修饰键
+            'Key.shift': 'Shift键',
+            'Key.shift_l': '左Shift键',
+            'Key.shift_r': '右Shift键',
+            'Key.ctrl': 'Ctrl键',
+            'Key.ctrl_l': '左Ctrl键',
+            'Key.ctrl_r': '右Ctrl键',
+            'Key.alt': 'Alt键',
+            'Key.alt_l': '左Alt键',
+            'Key.alt_r': '右Alt键',
+            'Key.cmd': 'Cmd键',
+            
+            # 方向键
+            'Key.up': '上箭头',
+            'Key.down': '下箭头',
+            'Key.left': '左箭头',
+            'Key.right': '右箭头',
+            
+            # 功能键
+            'Key.f1': 'F1键',
+            'Key.f2': 'F2键',
+            'Key.f3': 'F3键',
+            'Key.f4': 'F4键',
+            'Key.f5': 'F5键',
+            'Key.f6': 'F6键',
+            'Key.f7': 'F7键',
+            'Key.f8': 'F8键',
+            'Key.f9': 'F9键',
+            'Key.f10': 'F10键',
+            'Key.f11': 'F11键',
+            'Key.f12': 'F12键',
+            
+            # 数字小键盘
+            'Key.num_lock': 'NumLock键',
+            'Key.caps_lock': 'CapsLock键',
+            'Key.scroll_lock': 'ScrollLock键',
+            
+            # 其他常用键
+            'Key.home': 'Home键',
+            'Key.end': 'End键',
+            'Key.page_up': 'PageUp键',
+            'Key.page_down': 'PageDown键',
+            'Key.insert': 'Insert键',
+            'Key.pause': 'Pause键',
+            'Key.print_screen': 'PrintScreen键',
+        }
+        
+        # 先尝试直接匹配
+        if key_code in key_mapping:
+            return key_mapping[key_code]
+        
+        # 处理带引号的字符
+        if key_code.startswith("'") and key_code.endswith("'") and len(key_code) == 3:
+            char = key_code[1:-1]
+            if char.isalpha():
+                return f"{char.upper()}键"
+            elif char.isdigit():
+                return f"数字{char}"
+            else:
+                return f"'{char}'键"
+        
+        # 如果是单个字符，直接返回
+        if len(key_code) == 1:
+            if key_code.isalpha():
+                return f"{key_code.upper()}键"
+            elif key_code.isdigit():
+                return f"数字{key_code}"
+            else:
+                return f"'{key_code}'键"
+        
+        # 如果都不匹配，返回原始值
+        return key_code or '未知按键'
     def save_script_to_file(
         self, 
         script_content: str, 

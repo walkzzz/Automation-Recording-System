@@ -133,6 +133,187 @@ class DatabaseManager(LoggerMixin):
             self.logger.error(f"数据库初始化失败: {e}")
             raise DatabaseError(f"数据库初始化失败: {e}")
     
+    def create_session(self, session_name: str) -> Dict[str, Any]:
+        """
+        创建新的录制会话
+        
+        Args:
+            session_name: 会话名称
+        
+        Returns:
+            Dict[str, Any]: 创建的会话信息
+        
+        Raises:
+            DatabaseError: 创建失败时抛出
+        """
+        try:
+            with self.get_connection() as conn:
+                cursor = conn.cursor()
+                
+                # 创建新会话记录
+                cursor.execute('''
+                    INSERT INTO recording_sessions 
+                    (name, created_at, duration, action_count, script_content)
+                    VALUES (?, ?, ?, ?, ?)
+                ''', (
+                    session_name,
+                    datetime.now().isoformat(),
+                    0,  # 初始时长为0
+                    0,  # 初始动作数为0
+                    ""  # 初始脚本内容为空
+                ))
+                
+                session_id = cursor.lastrowid
+                if session_id is None:
+                    raise DatabaseError("无法获取新创建会话的ID")
+                conn.commit()
+                
+                self.logger.info(f"创建录制会话成功，ID: {session_id}, 名称: {session_name}")
+                
+                return {
+                    'id': session_id,
+                    'name': session_name,
+                    'created_at': datetime.now().isoformat(),
+                    'duration': 0,
+                    'action_count': 0
+                }
+                
+        except sqlite3.Error as e:
+            self.logger.error(f"创建录制会话失败: {e}")
+            raise DatabaseError(f"创建录制会话失败: {e}")
+    
+    def get_session(self, session_id: int) -> Optional[Dict[str, Any]]:
+        """
+        获取会话信息（简化版本，用于Web API）
+        
+        Args:
+            session_id: 会话ID
+        
+        Returns:
+            Optional[Dict[str, Any]]: 会话信息字典
+        """
+        try:
+            with self.get_connection() as conn:
+                cursor = conn.cursor()
+                
+                cursor.execute('''
+                    SELECT id, name, created_at, duration, action_count, 
+                           video_path, screenshots_path, script_content
+                    FROM recording_sessions 
+                    WHERE id = ?
+                ''', (session_id,))
+                
+                row = cursor.fetchone()
+                if row:
+                    return {
+                        'id': row['id'],
+                        'name': row['name'],
+                        'created_at': row['created_at'],
+                        'duration': row['duration'],
+                        'action_count': row['action_count'],
+                        'video_path': row['video_path'],
+                        'screenshots_path': row['screenshots_path'],
+                        'script_content': row['script_content']
+                    }
+                return None
+                
+        except sqlite3.Error as e:
+            self.logger.error(f"获取会话失败: {e}")
+            raise DatabaseError(f"获取会话失败: {e}")
+    
+    def add_action(self, session_id: int, action: RecordedAction) -> None:
+        """
+        向指定会话添加动作
+        
+        Args:
+            session_id: 会话ID
+            action: 录制的动作
+        
+        Raises:
+            DatabaseError: 添加失败时抛出
+        """
+        try:
+            with self.get_connection() as conn:
+                cursor = conn.cursor()
+                
+                # 添加动作记录
+                cursor.execute('''
+                    INSERT INTO recorded_actions 
+                    (session_id, action_type, timestamp, x_coordinate, y_coordinate,
+                     button, key_code, key_char, modifiers, screenshot_path)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (
+                    session_id,
+                    action.action_type.value,
+                    action.timestamp,
+                    action.x_coordinate,
+                    action.y_coordinate,
+                    action.button.value if action.button else None,
+                    action.key_code,
+                    action.key_char,
+                    json.dumps(action.modifiers) if action.modifiers else None,
+                    action.screenshot_path
+                ))
+                
+                # 更新会话的动作计数
+                cursor.execute('''
+                    UPDATE recording_sessions 
+                    SET action_count = action_count + 1
+                    WHERE id = ?
+                ''', (session_id,))
+                
+                conn.commit()
+                
+        except sqlite3.Error as e:
+            self.logger.error(f"添加动作失败: {e}")
+            raise DatabaseError(f"添加动作失败: {e}")
+    
+    def get_session_actions(self, session_id: int) -> List[RecordedAction]:
+        """
+        获取指定会话的所有动作
+        
+        Args:
+            session_id: 会话ID
+        
+        Returns:
+            List[RecordedAction]: 动作列表
+        
+        Raises:
+            DatabaseError: 获取失败时抛出
+        """
+        try:
+            with self.get_connection() as conn:
+                cursor = conn.cursor()
+                
+                cursor.execute('''
+                    SELECT * FROM recorded_actions 
+                    WHERE session_id = ? 
+                    ORDER BY timestamp
+                ''', (session_id,))
+                
+                actions = []
+                for row in cursor.fetchall():
+                    from ..models.recording_models import ActionType, MouseButton
+                    
+                    action = RecordedAction(
+                        action_type=ActionType(row['action_type']),
+                        timestamp=row['timestamp'],
+                        x_coordinate=row['x_coordinate'],
+                        y_coordinate=row['y_coordinate'],
+                        button=MouseButton(row['button']) if row['button'] else None,
+                        key_code=row['key_code'],
+                        key_char=row['key_char'],
+                        modifiers=json.loads(row['modifiers']) if row['modifiers'] else None,
+                        screenshot_path=row['screenshot_path']
+                    )
+                    actions.append(action)
+                
+                return actions
+                
+        except sqlite3.Error as e:
+            self.logger.error(f"获取会话动作失败: {e}")
+            raise DatabaseError(f"获取会话动作失败: {e}")
+    
     def save_recording_session(self, session: RecordingSession) -> int:
         """
         保存录制会话
@@ -168,6 +349,8 @@ class DatabaseManager(LoggerMixin):
                 ))
                 
                 session_id = cursor.lastrowid
+                if session_id is None:
+                    raise DatabaseError("无法获取新创建会话的ID")
                 
                 # 保存操作记录
                 for action in session.actions:
@@ -574,11 +757,11 @@ class DatabaseManager(LoggerMixin):
             backup_path: 备份文件路径
         """
         try:
-            backup_path = Path(backup_path)
-            backup_path.parent.mkdir(parents=True, exist_ok=True)
+            backup_path_obj = Path(backup_path)
+            backup_path_obj.parent.mkdir(parents=True, exist_ok=True)
             
             with self.get_connection() as source:
-                with sqlite3.connect(str(backup_path)) as backup:
+                with sqlite3.connect(str(backup_path_obj)) as backup:
                     source.backup(backup)
             
             self.logger.info(f"数据库备份完成: {backup_path}")
@@ -595,8 +778,8 @@ class DatabaseManager(LoggerMixin):
             backup_path: 备份文件路径
         """
         try:
-            backup_path = Path(backup_path)
-            if not backup_path.exists():
+            backup_path_obj = Path(backup_path)
+            if not backup_path_obj.exists():
                 raise DatabaseError(f"备份文件不存在: {backup_path}")
             
             # 备份当前数据库
@@ -606,7 +789,7 @@ class DatabaseManager(LoggerMixin):
             
             # 复制备份文件
             import shutil
-            shutil.copy2(backup_path, self.db_path)
+            shutil.copy2(backup_path_obj, self.db_path)
             
             self.logger.info(f"数据库恢复完成: {backup_path}")
             

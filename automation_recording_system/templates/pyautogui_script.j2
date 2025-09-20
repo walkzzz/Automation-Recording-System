@@ -115,20 +115,32 @@ def main():
         logger.info("开始执行录制的操作序列")
         
         # 执行录制的操作
+{% set previous_timestamp = 0 %}
 {% for action in actions %}
-        # 操作 {{ loop.index }}: {{ action.action_type.value }} (时间戳: {{ "%.3f"|format(action.timestamp) }}s)
+        # ==========================================
+        # 操作 {{ loop.index }}/{{ action_count }}: {{ action|get_action_description }}
+        # 时间戳: {{ "%.3f"|format(action.timestamp) }}秒
+        # 间隔: {{ "%.3f"|format(action.timestamp - previous_timestamp) }}秒
+        # ==========================================
 {% if action.action_type.value == 'mouse_click' %}
-        time.sleep({{ "%.3f"|format(action.timestamp - (previous_timestamp if previous_timestamp else 0)) }})
+        # 等待 {{ "%.3f"|format(action.timestamp - previous_timestamp) }} 秒
+        time.sleep({{ "%.3f"|format(action.timestamp - previous_timestamp) }})
+        # 在坐标({{ action.x_coordinate }}, {{ action.y_coordinate }})处点击鼠标{{ action.button.value if action.button else 'left' }}键
         safe_click({{ action.x_coordinate }}, {{ action.y_coordinate }}{% if action.button %}, button='{{ action.button.value }}'{% endif %})
 {% elif action.action_type.value == 'key_press' %}
-        time.sleep({{ "%.3f"|format(action.timestamp - (previous_timestamp if previous_timestamp else 0)) }})
+        # 等待 {{ "%.3f"|format(action.timestamp - previous_timestamp) }} 秒
+        time.sleep({{ "%.3f"|format(action.timestamp - previous_timestamp) }})
 {% if action.key_char and action.key_char.isprintable() and action.key_char not in [' ', '\t', '\n', '\r'] %}
-        safe_type_text('{{ action.key_char }}')
+        # 输入文本: "{{ action.key_char|escape_string }}"
+        safe_type_text('{{ action.key_char|escape_string }}')
 {% else %}
+        # 按下按键: {{ action.key_code|get_readable_key }}
         safe_key_press('{{ action.key_code }}')
 {% endif %}
 {% elif action.action_type.value == 'scroll' %}
-        time.sleep({{ "%.3f"|format(action.timestamp - (previous_timestamp if previous_timestamp else 0)) }})
+        # 等待 {{ "%.3f"|format(action.timestamp - previous_timestamp) }} 秒
+        time.sleep({{ "%.3f"|format(action.timestamp - previous_timestamp) }})
+        # 在坐标({{ action.x_coordinate }}, {{ action.y_coordinate }})处滚动鼠标滚轮
         safe_scroll({{ action.x_coordinate }}, {{ action.y_coordinate }}, {{ action.metadata.dy if action.metadata and action.metadata.dy else 1 }})
 {% endif %}
 {% set previous_timestamp = action.timestamp %}

@@ -271,6 +271,9 @@
                                     <button class="btn btn-outline-info" onclick="viewSession('${session.id}')">
                                         <i class="fas fa-eye"></i>
                                     </button>
+                                    <button class="btn btn-outline-primary" onclick="viewSteps('${session.id}')">
+                                        <i class="fas fa-list-ol"></i>
+                                    </button>
                                     <button class="btn btn-outline-success" onclick="generateScriptForSession('${session.id}')">
                                         <i class="fas fa-code"></i>
                                     </button>
@@ -347,6 +350,99 @@
         }
     }
     
+    // 查看操作步骤
+    async function viewSteps(sessionId) {
+        try {
+            const data = await apiRequest(`/api/sessions/${sessionId}/description`);
+            
+            if (data.descriptions && data.descriptions.length > 0) {
+                let stepsHtml = `
+                    <div class="modal fade" id="stepsModal" tabindex="-1">
+                        <div class="modal-dialog modal-lg">
+                            <div class="modal-content">
+                                <div class="modal-header">
+                                    <h5 class="modal-title">
+                                        <i class="fas fa-list-ol me-2"></i>操作步骤详情
+                                    </h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <div class="mb-3">
+                                        <div class="row">
+                                            <div class="col-md-4">
+                                                <strong>总步骤数:</strong> ${data.total_steps}
+                                            </div>
+                                            <div class="col-md-4">
+                                                <strong>总时长:</strong> ${data.total_duration}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="steps-container" style="max-height: 400px; overflow-y: auto;">
+                `;
+                
+                data.descriptions.forEach(step => {
+                    const stepTypeIcon = {
+                        'mouse_click': 'fas fa-mouse-pointer text-primary',
+                        'key_press': 'fas fa-keyboard text-success',
+                        'scroll': 'fas fa-arrows-alt-v text-info'
+                    }[step.action_type] || 'fas fa-cog text-secondary';
+                    
+                    stepsHtml += `
+                        <div class="card mb-2">
+                            <div class="card-body py-2">
+                                <div class="d-flex align-items-center">
+                                    <div class="me-3">
+                                        <span class="badge bg-secondary">${step.step}</span>
+                                    </div>
+                                    <div class="me-3">
+                                        <i class="${stepTypeIcon}"></i>
+                                    </div>
+                                    <div class="flex-grow-1">
+                                        <strong>${step.description}</strong>
+                                    </div>
+                                    <div class="text-muted small">
+                                        ${step.timestamp}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                stepsHtml += `
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                
+                // 移除之前的模态框
+                const existingModal = document.getElementById('stepsModal');
+                if (existingModal) {
+                    existingModal.remove();
+                }
+                
+                // 添加新的模态框
+                document.body.insertAdjacentHTML('beforeend', stepsHtml);
+                
+                // 显示模态框
+                const modal = new bootstrap.Modal(document.getElementById('stepsModal'));
+                modal.show();
+                
+            } else {
+                showError('该会话没有可显示的操作步骤');
+            }
+            
+        } catch (error) {
+            console.error('获取操作步骤失败:', error);
+            showError('获取操作步骤失败');
+        }
+    }
+    
     // 会话选择变化
     function previewScript() {
         const sessionId = document.getElementById('sessionSelect').value;
@@ -418,6 +514,21 @@
     
     socket.on('script_generated', function(data) {
         addLog(`[脚本] 脚本生成完成`);
+    });
+    
+    // 实时动作记录事件
+    socket.on('action_recorded', function(data) {
+        // 更新动作计数
+        document.getElementById('actionCount').textContent = data.action_count;
+        
+        // 添加实时日志
+        addLog(`[动作] ${data.description}`);
+        
+        // 可选：显示操作类型和时长
+        if (data.duration) {
+            const statusElement = document.getElementById('detailStatus');
+            statusElement.textContent = `录制中 (${data.duration})`;
+        }
     });
 </script>
 {% endblock %}

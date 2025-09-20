@@ -44,7 +44,13 @@ class AutoKMRWebApp(LoggerMixin):
         self.recording_engine = RecordingEngine()
         self.script_generator = ScriptGenerator()
         self.video_recorder = VideoRecorder()
-        self.database_manager = DatabaseManager(Config.DEFAULT_DATABASE_PATH)
+        self.database_manager = DatabaseManager(str(Config.DEFAULT_DATABASE_PATH))
+        
+        # 初始化数据库
+        self.database_manager.init_database()
+        
+        # 设置录制引擎的动作回调函数
+        self.recording_engine.set_action_callback(self._on_action_recorded)
         
         # 录制状态
         self.current_session = None
@@ -55,6 +61,24 @@ class AutoKMRWebApp(LoggerMixin):
         self._register_socket_events()
         
         self.logger.info("AutoKMR Web应用初始化完成")
+    
+    def _on_action_recorded(self, action):
+        """录制动作的回调函数"""
+        try:
+            # 获取当前录制状态
+            status = self.recording_engine.get_recording_status()
+            
+            # 实时通知前端动作计数更新
+            self.socketio.emit('action_recorded', {
+                'action_count': status['action_count'],
+                'duration': f"{status['duration']:.2f}s",
+                'action_type': action.action_type.value,
+                'description': self.script_generator._get_action_description(action),
+                'timestamp': datetime.now().isoformat()
+            })
+            
+        except Exception as e:
+            self.logger.error(f"动作回调失败: {e}")
     
     def _register_routes(self):
         """注册Flask路由"""
@@ -68,7 +92,7 @@ class AutoKMRWebApp(LoggerMixin):
         def get_sessions():
             """获取录制会话列表"""
             try:
-                sessions = self.database_manager.get_all_sessions()
+                sessions = self.database_manager.get_sessions_summary()
                 return jsonify({
                     'success': True,
                     'sessions': sessions
@@ -270,22 +294,25 @@ class AutoKMRWebApp(LoggerMixin):
                 
                 # 生成脚本
                 script_content = self.script_generator.generate_script(actions)
-                script_path = self.script_generator.save_script(
+                script_path = self.script_generator.save_script_to_file(
                     script_content,
                     f"session_{session_id}_script.py"
                 )
                 
+                # 转换Path对象为字符串以便JSON序列化
+                script_path_str = str(script_path)
+                
                 # 通知前端脚本生成完成
                 self.socketio.emit('script_generated', {
                     'session_id': session_id,
-                    'script_path': script_path,
+                    'script_path': script_path_str,
                     'timestamp': datetime.now().isoformat()
                 })
                 
                 self.logger.info(f"脚本生成完成: {script_path}")
                 return jsonify({
                     'success': True,
-                    'script_path': script_path,
+                    'script_path': script_path_str,
                     'script_content': script_content,
                     'message': '脚本生成完成'
                 })
@@ -300,12 +327,61 @@ class AutoKMRWebApp(LoggerMixin):
         @self.app.route('/api/recording/status')
         def get_recording_status():
             """获取录制状态"""
-            return jsonify({
-                'success': True,
-                'is_recording': self.is_recording,
-                'is_paused': self.recording_engine.is_paused if hasattr(self.recording_engine, 'is_paused') else False,
-                'current_session': self.current_session
-            })
+            try:
+                # 获取录制引擎的实时状态
+                engine_status = self.recording_engine.get_recording_status()
+                
+                return jsonify({
+                    'success': True,
+                    'is_recording': self.is_recording,
+                    'is_paused': engine_status.get('is_paused', False),
+                    'action_count': engine_status.get('action_count', 0),
+                    'duration': f"{engine_status.get('duration', 0):.2f}s",
+                    'current_session': self.current_session
+                })
+            except Exception as e:
+                return jsonify({
+                    'success': False,
+                    'error': str(e)
+                }), 500
+        
+        @self.app.route('/api/sessions/<session_id>/description')
+        def get_session_description(session_id):
+            """获取会话操作描述"""
+            try:
+                # 获取会话动作
+                actions = self.database_manager.get_session_actions(session_id)
+                
+                if not actions:
+                    return jsonify({
+                        'success': False,
+                        'error': '会话中没有动作记录'
+                    }), 400
+                
+                # 生成操作描述列表
+                descriptions = []
+                for i, action in enumerate(actions, 1):
+                    desc = self.script_generator._get_action_description(action)
+                    descriptions.append({
+                        'step': i,
+                        'timestamp': f"{action.timestamp:.3f}s",
+                        'description': desc,
+                        'action_type': action.action_type.value
+                    })
+                
+                return jsonify({
+                    'success': True,
+                    'total_steps': len(descriptions),
+                    'total_duration': f"{actions[-1].timestamp:.2f}s" if actions else "0s",
+                    'descriptions': descriptions
+                })
+                
+            except Exception as e:
+                self.logger.error(f"获取会话描述失败: {e}")
+                return jsonify({
+                    'success': False,
+                    'error': str(e)
+                }), 500
     
     def _register_socket_events(self):
         """注册SocketIO事件"""
