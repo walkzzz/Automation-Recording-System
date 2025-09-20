@@ -1,0 +1,36 @@
+# GUI框架
+PyQt6>=6.5.0
+
+# 操作录制
+pynput>=1.7.6
+
+# 脚本执行和自动化
+pyautogui>=0.9.54
+
+# 视频录制和处理
+opencv-python>=4.8.0
+pillow>=10.0.0
+
+# 数据库
+sqlite3  # 内置模块，无需安装
+
+# 模板引擎
+Jinja2>=3.1.2
+
+# 音频处理（可选）
+pyaudio>=0.2.11
+
+# 系统集成
+psutil>=5.9.0
+
+# 开发和测试依赖
+pytest>=7.4.0
+pytest-qt>=4.2.0
+pytest-cov>=4.1.0
+black>=23.7.0
+flake8>=6.0.0
+mypy>=1.5.0
+
+# 文档生成
+sphinx>=7.1.0
+sphinx-rtd-theme>=1.3.0

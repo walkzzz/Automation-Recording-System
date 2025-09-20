@@ -1,0 +1,146 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "automation-recording-system"
+version = "1.0.0"
+description = "一个集操作录制、脚本生成、存储管理于一体的综合性系统"
+readme = "README.md"
+requires-python = ">=3.8"
+license = {text = "MIT"}
+authors = [
+    {name = "Automation Recording System Team", email = "team@automation-recording-system.com"}
+]
+keywords = ["automation", "recording", "testing", "gui", "script-generation"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Software Development :: Testing",
+    "Topic :: Multimedia :: Video :: Capture",
+]
+
+dependencies = [
+    "PyQt6>=6.5.0",
+    "pynput>=1.7.6",
+    "pyautogui>=0.9.54",
+    "opencv-python>=4.8.0",
+    "pillow>=10.0.0",
+    "Jinja2>=3.1.2",
+    "psutil>=5.9.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-qt>=4.2.0",
+    "pytest-cov>=4.1.0",
+    "black>=23.7.0",
+    "flake8>=6.0.0",
+    "mypy>=1.5.0",
+]
+docs = [
+    "sphinx>=7.1.0",
+    "sphinx-rtd-theme>=1.3.0",
+]
+audio = [
+    "pyaudio>=0.2.11",
+]
+
+[project.scripts]
+automation-recording-system = "automation_recording_system.main:main"
+
+[project.urls]
+Homepage = "https://github.com/automation-recording-system/automation-recording-system"
+Documentation = "https://automation-recording-system.readthedocs.io/"
+Repository = "https://github.com/automation-recording-system/automation-recording-system.git"
+"Bug Tracker" = "https://github.com/automation-recording-system/automation-recording-system/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["automation_recording_system*"]
+
+[tool.setuptools.package-data]
+automation_recording_system = [
+    "templates/*.py.j2",
+    "ui/resources/*.qss",
+    "ui/resources/*.png",
+]
+
+# Black代码格式化配置
+[tool.black]
+line-length = 88
+target-version = ['py38']
+include = '\.pyi?$'
+extend-exclude = '''
+/(
+  # directories
+  \.eggs
+  | \.git
+  | \.hg
+  | \.mypy_cache
+  | \.tox
+  | \.venv
+  | build
+  | dist
+)/
+'''
+
+# MyPy类型检查配置
+[tool.mypy]
+python_version = "3.8"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+disallow_untyped_decorators = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_no_return = true
+warn_unreachable = true
+strict_equality = true
+
+# Pytest配置
+[tool.pytest.ini_options]
+minversion = "7.0"
+addopts = "-ra -q --strict-markers --strict-config"
+testpaths = [
+    "tests",
+]
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "integration: marks tests as integration tests",
+    "unit: marks tests as unit tests",
+]
+
+# Coverage配置
+[tool.coverage.run]
+source = ["automation_recording_system"]
+omit = [
+    "*/tests/*",
+    "*/test_*",
+    "setup.py",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "if self.debug:",
+    "if settings.DEBUG",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if 0:",
+    "if __name__ == .__main__.:",
+    "class .*\\bProtocol\\):",
+    "@(abc\\.)?abstractmethod",
+]
